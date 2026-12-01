@@ -2,7 +2,18 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+
+    <!-- Tag PWA per iOS e Android -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="BuildManager">
+    <link rel="apple-touch-icon" href="icon-512.png">
+
+    <!-- Collegamento al Manifest -->
+    <link rel="manifest" href="manifest.json">
+
     <title>BuildManager Pro - Gestione Cantieri</title>
 
     <!-- Font Google & Icone -->
@@ -37,6 +48,7 @@
             margin: 0;
             padding: 0;
             font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
         }
 
         body {
@@ -44,6 +56,7 @@
             color: var(--text-main);
             padding: 20px;
             min-height: 100vh;
+            overflow-x: hidden;
         }
 
         .container {
@@ -237,6 +250,7 @@
 
         .table-responsive {
             overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
         }
 
         table {
@@ -499,7 +513,7 @@
     <div class="dashboard-grid">
         <!-- Colonna Sinistra: Tabelle -->
         <div style="display: flex; flex-direction: column; gap: 20px;">
-            
+
             <!-- Tabella Entrate -->
             <div class="card">
                 <div class="section-header">
@@ -1019,7 +1033,7 @@
         const totEntrate = (current.entrate || []).reduce((acc, e) => acc + (e.importo || 0), 0);
         const totSpeseLordo = (current.spese || []).reduce((acc, s) => acc + (s.lordo || 0), 0);
         const totManodopera = (current.manodopera || []).reduce((acc, m) => acc + (m.totale || 0), 0);
-        
+
         const totaleComplessivoUscite = totSpeseLordo + totManodopera;
         const margineRimanente = (current.appalto || 0) - totaleComplessivoUscite - totEntrate;
         const percentage = current.appalto > 0 ? ((totaleComplessivoUscite / current.appalto) * 100).toFixed(1) : 0;
@@ -1120,7 +1134,7 @@
         const current = getCurrentCantiere();
         const select = document.getElementById('filtroManoOperaio');
         const valoreSelezionato = select.value;
-        
+
         const operaiSet = new Set();
         (current.manodopera || []).forEach(m => { if(m.operaio) operaiSet.add(m.operaio); });
 
@@ -1139,7 +1153,7 @@
         if (!current) return;
         const dataDa = document.getElementById('filtroSpeseDa').value;
         const dataA = document.getElementById('filtroSpeseA').value;
-        
+
         let speseFiltrate = current.spese || [];
         if (dataDa) speseFiltrate = speseFiltrate.filter(s => s.data >= dataDa);
         if (dataA) speseFiltrate = speseFiltrate.filter(s => s.data <= dataA);
@@ -1165,7 +1179,7 @@
         if (!current) return;
         const dataDa = document.getElementById('filtroEntrateDa').value;
         const dataA = document.getElementById('filtroEntrateA').value;
-        
+
         let entrateFiltrate = current.entrate || [];
         if (dataDa) entrateFiltrate = entrateFiltrate.filter(e => e.data >= dataDa);
         if (dataA) entrateFiltrate = entrateFiltrate.filter(e => e.data <= dataA);
@@ -1192,7 +1206,7 @@
         const dataDa = document.getElementById('filtroManoDa').value;
         const dataA = document.getElementById('filtroManoA').value;
         const operaioSelezionato = document.getElementById('filtroManoOperaio').value;
-        
+
         let manoFiltrata = current.manodopera || [];
         if (dataDa) manoFiltrata = manoFiltrata.filter(m => m.data >= dataDa);
         if (dataA) manoFiltrata = manoFiltrata.filter(m => m.data <= dataA);
@@ -1268,7 +1282,7 @@
 
         const ctx = document.getElementById('speseChart');
         if (!ctx) return;
-        
+
         if (chartInstance) chartInstance.destroy();
 
         chartInstance = new Chart(ctx.getContext('2d'), {
@@ -1295,7 +1309,6 @@
         render(true);
     }
 
-    // Funzione SALVA aggiornata per sovrascrivere direttamente lo stesso file se supportato dal browser
     async function salvaDatiJSON() {
         const current = getCurrentCantiere();
         if (!current) return;
@@ -1303,8 +1316,7 @@
         const nomeFile = `${nomePulito}.json`;
         const jsonData = JSON.stringify(cantieri, null, 2);
 
-        // Se il browser supporta l'API File System Access, prova a sovrascrivere direttamente
-        if ('showSaveFilePicker' in window) {
+        if ('showSaveFilePicker' in window && window.isSecureContext) {
             try {
                 let handle = fileHandlesMap[current.id];
                 if (!handle) {
@@ -1324,15 +1336,11 @@
                 alert("File salvato e sovrascritto con successo!");
                 return;
             } catch (err) {
-                if (err.name !== 'AbortError') {
-                    console.log("Accesso diretto al file annullato o non disponibile, uso il download standard.", err);
-                } else {
-                    return; // Utente ha annullato
-                }
+                if (err.name === 'AbortError') return;
+                console.log("Accesso diretto al file annullato o non disponibile, uso il download standard.", err);
             }
         }
 
-        // Metodo standard di fallback (download con nome specifico)
         const blob = new Blob([jsonData], { type: 'application/json;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const dlAnchorElem = document.createElement('a');
@@ -1347,8 +1355,9 @@
     function importaDatiJSON() {
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.json';
+        input.accept = '.json,application/json';
         input.onchange = e => {
+            if (!e.target.files || !e.target.files[0]) return;
             const reader = new FileReader();
             reader.onload = event => {
                 try {
@@ -1370,7 +1379,7 @@
                             });
                         });
                         currentCantiereId = cantieri[0]?.id || '1';
-                        fileHandlesMap = {}; // Resetta gli handle salvati al cambio dati importati
+                        fileHandlesMap = {};
                         saveState(true);
                         alert("Dati importati con successo!");
                     } else {
@@ -1410,7 +1419,7 @@
         document.getElementById('modalEntrata').classList.add('active');
     }
 
-    function openNuovaSpesaModal() { 
+    function openNuovaSpesaModal() {
         document.getElementById('modalSpesaTitle').innerText = "REGISTRA SPESA / FATTURA FORNITORE";
         document.getElementById('editSpesaId').value = "";
         document.getElementById('spesaData').value = new Date().toISOString().split('T')[0];
@@ -1420,7 +1429,7 @@
         document.getElementById('spesaAliquotaIva').value = "22";
         document.getElementById('spesaIva').value = "";
         document.getElementById('spesaLordo').value = "";
-        document.getElementById('modalSpesa').classList.add('active'); 
+        document.getElementById('modalSpesa').classList.add('active');
     }
 
     function openModificaSpesaModal(id) {
@@ -1434,10 +1443,10 @@
         document.getElementById('spesaDesc').value = spesa.desc || "";
         document.getElementById('spesaDoc').value = spesa.doc || "";
         document.getElementById('spesaImponibile').value = spesa.imponibile;
-        
+
         const percIva = spesa.imponibile > 0 ? Math.round((spesa.iva / spesa.imponibile) * 100) : 22;
         document.getElementById('spesaAliquotaIva').value = percIva.toString();
-        
+
         document.getElementById('spesaIva').value = spesa.iva.toFixed(2);
         document.getElementById('spesaLordo').value = spesa.lordo.toFixed(2);
         document.getElementById('spesaCategoria').value = spesa.cat;
@@ -1678,6 +1687,15 @@
     document.addEventListener('DOMContentLoaded', function() {
         render(true);
     });
+
+    // Registrazione del Service Worker per PWA
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js')
+                .then(reg => console.log('PWA Service Worker registrato con successo!', reg))
+                .catch(err => console.error('Errore registrazione Service Worker:', err));
+        });
+    }
 </script>
 
 </body>
